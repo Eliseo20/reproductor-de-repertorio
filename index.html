@@ -34,6 +34,10 @@ header form{display:flex;gap:8px;flex:1;min-width:280px}header form input{flex:1
 .blk.cur{background:var(--card);color:var(--cardink);border-left-color:var(--acc);opacity:1}
 .blk.cur::after{content:"";position:absolute;left:0;bottom:0;height:5px;width:calc(var(--p,0)*100%);background:var(--acc)}
 .blk.nx{opacity:.85;border-left-color:var(--acc2)}
+.blk.sil{background:repeating-linear-gradient(135deg,transparent 0 8px,rgba(147,163,181,.14) 8px 16px);border:1px dashed var(--mute);border-left:3px solid var(--mute);font:600 16px/1 Archivo,sans-serif;color:var(--mute)}
+.blk.sil.cur{background:repeating-linear-gradient(135deg,transparent 0 8px,rgba(255,90,78,.18) 8px 16px);color:var(--ink);border-left-color:var(--acc)}
+.pal .sb{font:600 15px/1 Archivo,sans-serif;border-style:dashed}
+.rep{display:flex;gap:6px;align-items:center;flex-wrap:wrap;width:100%;color:var(--mute);font-size:13px}.rep input{width:70px;min-height:34px}
 .loopr{position:absolute;top:0;bottom:0;background:var(--loop);border-left:2px solid var(--acc2);border-right:2px solid var(--acc2);pointer-events:none}
 .head{position:absolute;top:0;bottom:0;left:50%;width:2px;background:var(--acc);pointer-events:none}
 .head::before{content:"";position:absolute;top:0;left:-6px;border:7px solid transparent;border-top-color:var(--acc)}
@@ -110,7 +114,7 @@ kbd{background:var(--bg3);border:1px solid var(--line);border-radius:4px;padding
       <label title="Se resta al tiempo de cada marca para compensar tu reacción">Compensar reacción <select id="lat"><option value="0">0 s</option><option value="0.1">0,10 s</option><option value="0.15">0,15 s</option><option value="0.2">0,20 s</option><option value="0.3">0,30 s</option></select></label>
     </div>
     <div class="pal" id="pal"></div>
-    <p class="hint">Con <b>Grabar</b> activo: pulsa <kbd>1</kbd>–<kbd>9</kbd> para marcar el acorde de la paleta en el segundo actual, o escribe un acorde y pulsa <kbd>Enter</kbd>.
+    <p class="hint">Con <b>Grabar</b> activo: pulsa <kbd>1</kbd>–<kbd>9</kbd> para marcar el acorde de la paleta en el segundo actual, <kbd>0</kbd> para marcar <b>silencio</b> (el instrumento deja de tocar), o escribe un acorde y pulsa <kbd>Enter</kbd> (escribe <kbd>-</kbd> o <kbd>NC</kbd> para silencio).
     <kbd>Espacio</kbd> reproducir/pausa · <kbd>←</kbd><kbd>→</kbd> ±2 s · <kbd>Mayús</kbd>+flechas ±0,1 s · <kbd>[</kbd> <kbd>]</kbd> punto A/B · <kbd>L</kbd> bucle · <kbd>K</kbd> bucle en acorde · <kbd>Ctrl</kbd>+<kbd>Z</kbd> deshacer · <kbd>Supr</kbd> borra la marca actual.</p>
   </section>
 </main>
@@ -120,6 +124,7 @@ kbd{background:var(--bg3);border:1px solid var(--line);border-radius:4px;padding
   <div class="foot" id="footM">
     <label style="color:var(--mute);font-size:13px;display:flex;gap:6px;align-items:center">Mover todas <button id="sm">−0,1 s</button><button id="sp">+0,1 s</button></label>
     <button id="clr">Borrar todas</button>
+    <div class="rep">Cambiar <input id="rFrom" placeholder="E" autocomplete="off"> por <input id="rTo" placeholder="Em" autocomplete="off"> <button id="rGo">Reemplazar</button></div>
   </div>
   <div class="foot" id="footL" hidden>
     <button id="exS">Exportar tema</button><button id="exA">Exportar todo</button>
@@ -154,7 +159,8 @@ const SH=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'],FL=['C','Db','D'
 const LA=['Do','Do#','Re','Re#','Mi','Fa','Fa#','Sol','Sol#','La','La#','Si'],LAF=['Do','Reb','Re','Mib','Mi','Fa','Solb','Sol','Lab','La','Sib','Si'];
 const BASE={C:0,D:2,E:4,F:5,G:7,A:9,B:11,Do:0,Re:2,Mi:4,Fa:5,Sol:7,La:9,Si:11};
 function trNote(n,k){const m=n.match(/^(Do|Re|Mi|Fa|Sol|La|Si|[A-G])([#b]?)(.*)$/);if(!m)return n;const v=(BASE[m[1]]+(m[2]==='#'?1:m[2]==='b'?-1:0)+k+120)%12;const lat=m[1].length>1;const fl=m[2]==='b';return(lat?(fl?LAF:LA):(fl?FL:SH))[v]+m[3]}
-function trC(c){if(!tr)return c;return c.split('/').map(p=>trNote(p,tr)).join('/')}
+const SIL='N.C.';const isSil=c=>/^(n\.?\s?c\.?|-|—|silencio|sil|x)$/i.test(String(c).trim());
+function trC(c){if(isSil(c))return'Silencio';if(!tr)return c;return c.split('/').map(p=>trNote(p,tr)).join('/')}
 
 // Biblioteca / tema actual
 function openSong(id,autoplay){
@@ -176,7 +182,7 @@ function sortC(){S.chords.sort((a,b)=>a.t-b.t)}
 function changed(){sortC();touch();curI=-2;buildLane();renderSide()}
 
 function mark(c){
-  if(!S||!c)return;c=c.trim();if(!c)return;
+  if(!S||!c)return;c=c.trim();if(!c)return;if(isSil(c))c=SIL;
   const t=Math.max(0,Math.round((now()-(+prefs.lat))*100)/100);
   snap();const near=S.chords.find(m=>Math.abs(m.t-t)<0.08);
   if(near)near.c=c;else S.chords.push({t,c});
@@ -271,7 +277,7 @@ function endOf(i){return i<S.chords.length-1?S.chords[i+1].t:Math.max(dur||0,S.c
 function buildLane(){
   const tk=$('track');if(!S){tk.innerHTML='';return}
   const C=S.chords;$('empty').hidden=C.length>0;
-  let h=C.map((m,i)=>`<div class="blk" data-i="${i}" style="left:${m.t*pps}px;width:${Math.max(3,(endOf(i)-m.t)*pps-3)}px"><span>${esc(trC(m.c))}</span></div>`).join('');
+  let h=C.map((m,i)=>`<div class="blk${isSil(m.c)?' sil':''}" data-i="${i}" style="left:${m.t*pps}px;width:${Math.max(3,(endOf(i)-m.t)*pps-3)}px"><span>${esc(trC(m.c))}</span></div>`).join('');
   if(S.a!=null&&S.b!=null)h+=`<div class="loopr" style="left:${S.a*pps}px;width:${(S.b-S.a)*pps}px;display:${loopOn?'block':'none'}"></div>`;
   tk.innerHTML=h;curI=-2;
 }
@@ -317,7 +323,7 @@ function loopChord(){if(!S)return;const i=idxAt(now());if(i<0){toast('No hay aco
 
 // Paleta
 function renderPal(){const p=(S&&S.palette||'').split(/[\s,]+/).filter(Boolean).slice(0,9);
-  $('pal').innerHTML=p.map((c,i)=>`<button data-c="${esc(c)}">${esc(trC(c))}<small>tecla ${i+1}</small></button>`).join('')||'<span class="hint" style="margin:0">Escribe los acordes del tema arriba (separados por espacio) para tener botones rápidos.</span>'}
+  $('pal').innerHTML=(p.map((c,i)=>`<button data-c="${esc(c)}">${esc(trC(c))}<small>tecla ${i+1}</small></button>`).join('')||'<span class="hint" style="margin:0 8px 0 0">Escribe los acordes del tema arriba (separados por espacio) para tener botones rápidos.</span>')+`<button class="sb" data-c="${SIL}" title="El instrumento no toca desde aquí">Silencio<small>tecla 0</small></button>`}
 $('pal').addEventListener('click',e=>{const b=e.target.closest('button');if(b){if(!recOn)toast('Activa Grabar para marcar');else mark(b.dataset.c)}});
 $('palIn').addEventListener('input',()=>{if(!S)return;S.palette=$('palIn').value;touch();renderPal()});
 $('chord').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();if(!S)return;mark($('chord').value);$('chord').select()}if(e.key==='Escape')$('chord').blur()});
@@ -350,6 +356,10 @@ $('list').addEventListener('change',e=>{if(view!=='M')return;const r=e.target.cl
   if(e.target.classList.contains('tt')){const t=parseT(e.target.value);if(isFinite(t)&&t>=0)m.t=Math.round(t*100)/100}else{const c=e.target.value.trim();if(c)m.c=c;else S.chords.splice(+r.dataset.i,1)}changed()});
 $('sm').onclick=()=>shiftAll(-0.1);$('sp').onclick=()=>shiftAll(0.1);
 function shiftAll(d){if(!S||!S.chords.length)return;snap();S.chords.forEach(m=>m.t=Math.max(0,Math.round((m.t+d)*100)/100));changed()}
+$('rGo').onclick=()=>{if(!S)return;const a=$('rFrom').value.trim(),b0=$('rTo').value.trim();if(!a||!b0){toast('Escribe los dos acordes');return}
+  const b=isSil(b0)?SIL:b0;const hit=S.chords.filter(m=>m.c===a||(isSil(a)&&isSil(m.c)));if(!hit.length){toast('No hay marcas con «'+a+'»');return}
+  snap();hit.forEach(m=>m.c=b);if(S.palette&&!isSil(a)){S.palette=S.palette.split(/([\s,]+)/).map(x=>x===a?b:x).join('');$('palIn').value=S.palette;renderPal()}changed();toast(hit.length+' marca(s) cambiada(s) a '+trC(b)+' · Ctrl+Z deshace')};
+$('rTo').addEventListener('keydown',e=>{if(e.key==='Enter')$('rGo').click()});
 $('clr').onclick=()=>{if(!S||!S.chords.length)return;const b=$('clr');if(!b.dataset.sure){b.dataset.sure=1;b.textContent='¿Seguro? Clic otra vez';setTimeout(()=>{delete b.dataset.sure;b.textContent='Borrar todas'},3000);return}snap();S.chords=[];changed();toast('Marcas borradas (Ctrl+Z deshace)')};
 
 // Exportar / importar
@@ -388,7 +398,7 @@ document.addEventListener('keydown',e=>{
   const k=e.key;
   if(k===' '){e.preventDefault();toggle()}
   else if(k==='ArrowLeft'||k==='ArrowRight'){e.preventDefault();seek(now()+(k==='ArrowLeft'?-1:1)*(e.shiftKey?0.1:2))}
-  else if(/^[1-9]$/.test(k)){if(!recOn){toast('Activa Grabar (R) para marcar');return}const b=$('pal').querySelectorAll('button')[+k-1];if(b)mark(b.dataset.c)}
+  else if(/^[0-9]$/.test(k)){if(!recOn){toast('Activa Grabar (R) para marcar');return}if(k==='0'){mark(SIL);return}const b=$('pal').querySelectorAll('button:not(.sb)')[+k-1];if(b)mark(b.dataset.c)}
   else if(k==='Enter'&&recOn){$('chord').focus();$('chord').select()}
   else if(k==='r'||k==='R')setRec(!recOn);
   else if(k==='[')setA();else if(k===']')setB();
