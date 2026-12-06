@@ -88,7 +88,7 @@ kbd{background:var(--bg3);border:1px solid var(--line);border-radius:4px;padding
     <div class="empty" id="empty">Aquí correrán los acordes. Activa <b>&nbsp;Grabar&nbsp;</b> y marca los cambios mientras suena el tema.</div>
   </div>
   <div class="vid" id="vbox"><div id="ytw"><div id="yt"></div></div><video id="vel" hidden playsinline></video><div class="shield" id="shield" title="Clic: reproducir / pausar"></div>
-    <div class="msg" id="msg">Abre un video de tu computador (o arrástralo aquí), o pega un link de YouTube.</div></div>
+    <div class="msg" id="msg">Elige un tema en «Lista de temas», abre un video de tu computador (o arrástralo aquí), o pega un link de YouTube.</div></div>
   <div class="now"><span>Anterior <b id="pv">–</b></span><span>Ahora <b id="cu">–</b></span><span>Siguiente <b id="nx">–</b> <span id="cd"></span></span></div>
   <input type="range" class="seek" id="seek" min="0" max="100" step="0.1" value="0" aria-label="Posición">
   <div class="bar">
@@ -146,7 +146,7 @@ let pt=0,pp=0,pendingId=null;
 function toast(t){const e=$('toast');e.textContent=t;e.classList.add('show');clearTimeout(toast.h);toast.h=setTimeout(()=>e.classList.remove('show'),1600)}
 function fmt(t,d=1){if(!isFinite(t)||t<0)t=0;const m=Math.floor(t/60),s=t-m*60;return m+':'+(s<10?'0':'')+s.toFixed(d)}
 function parseT(s){s=String(s).trim().replace(',','.');if(!s)return NaN;if(s.includes(':')){const[m,x]=s.split(':');return(+m)*60+(+x)}return +s}
-function okId(id){return /^f:./.test(id)||!!vidId(id)}
+function okId(id){return /^[fc]:./.test(id)||!!vidId(id)}
 function vidId(u){u=u.trim();if(/^[\w-]{11}$/.test(u))return u;const m=u.match(/(?:v=|youtu\.be\/|shorts\/|embed\/|live\/)([\w-]{11})/);return m?m[1]:null}
 
 // Transposición (cifrado americano o latino)
@@ -162,7 +162,8 @@ function openSong(id,autoplay){
   S=lib.songs[id];undo.length=0;loopOn=false;loops=0;curI=-2;
   $('palIn').value=S.palette||'';$('ttl').textContent=S.title||'Cargando…';$('msg').hidden=true;
   dur=0;buildLane();renderPal();renderSide();updLoopUI();
-  if(id.startsWith('f:')){useVideo();openLocal(S,autoplay)}
+  if(id.startsWith('c:')){useVideo();openServed(S,autoplay)}
+  else if(id.startsWith('f:')){useVideo();openLocal(S,autoplay)}
   else{useYT();
     if(yt&&ytReady){autoplay?yt.loadVideoById(id):yt.cueVideoById(id)}
     else if(yt||makePlayer.busy)pendingId=id;
@@ -238,6 +239,20 @@ async function openLocal(song,autoplay){
   if(!f){V.removeAttribute('src');$('msg').hidden=false;$('msg').innerHTML='No encuentro el archivo <b>&nbsp;'+esc(song.file||'')+'&nbsp;</b>.<br>Ábrelo con «Abrir archivo» o elige su carpeta con «Carpeta de videos».';return}
   if(V.src.startsWith('blob:'))URL.revokeObjectURL(V.src);V.src=URL.createObjectURL(f);V.playbackRate=rate;V.preservesPitch=true;if(autoplay)V.play().catch(()=>{});
 }
+// Carpeta "Canciones" junto a la app (la sirve servidor.ps1)
+const srcOf=song=>'Canciones/'+song.id.slice(2).split('/').map(encodeURIComponent).join('/');
+function openServed(song,autoplay){
+  if(V.src.startsWith('blob:'))URL.revokeObjectURL(V.src);
+  V.src=srcOf(song);V.playbackRate=rate;V.preservesPitch=true;if(autoplay)V.play().catch(()=>{});
+}
+async function syncSongs(quiet){
+  if(location.protocol==='file:')return;
+  try{const r=await fetch('api/canciones',{cache:'no-store'});if(!r.ok)return;const list=await r.json();if(!Array.isArray(list))return;
+    let n=0;for(const rel of list){const id='c:'+String(rel);if(!lib.songs[id]){const name=String(rel).split('/').pop();lib.songs[id]={id,title:name.replace(/\.[^.]+$/,''),chords:[],palette:'',a:null,b:null};lib.order.push(id);n++}}
+    if(n){saveLib();renderSide();if(!quiet)toast(n+' tema(s) nuevo(s) de la carpeta Canciones')}
+    return list.length}catch(e){}
+}
+window.addEventListener('focus',()=>syncSongs(false));
 async function addDir(){if(!await perm(dirH))return;handles.clear();await scan(dirH);let n=0;for(const [name,h] of handles){if(!lib.songs['f:'+name]){lib.songs['f:'+name]={id:'f:'+name,file:name,title:name.replace(/\.[^.]+$/,''),chords:[],palette:'',a:null,b:null};lib.order.push('f:'+name);n++}}
   saveLib();view='L';renderSide();toast(handles.size+' archivos en la carpeta · '+n+' nuevos en la lista')}
 $('dirB').onclick=async()=>{if(!window.showDirectoryPicker){toast('Este navegador no permite elegir carpetas. Usa Chrome o Edge, o «Abrir archivo».');return}
@@ -315,7 +330,7 @@ function renderSide(){
     $('list').innerHTML=S.chords.map((m,i)=>`<div class="row" data-i="${i}"><span class="n">${i+1}</span><input class="tt" value="${fmt(m.t,2)}" aria-label="Tiempo"><input class="c" value="${esc(m.c)}" aria-label="Acorde"><span class="acts"><button data-a="go" title="Ir aquí">▶</button><button data-a="m" title="−0,05 s">−</button><button data-a="p" title="+0,05 s">+</button><button data-a="x" title="Borrar">✕</button></span></div>`).join('');
     curI=-2;
   }else{
-    $('list').innerHTML=lib.order.length?lib.order.map((id,i)=>{const s=lib.songs[id];return`<div class="song ${S&&S.id===id?'cur':''}" data-id="${id}"><div><b>${esc(s.title||id)}</b><small>${s.id.startsWith('f:')?'Archivo del PC':'YouTube'} · ${s.chords.length} acordes marcados</small></div><span class="acts"><button data-a="up" title="Subir">↑</button><button data-a="dn" title="Bajar">↓</button><button data-a="del" title="Quitar de la lista">✕</button></span></div>`}).join(''):'<p class="hint" style="padding:14px">La lista está vacía. Cada video que cargues queda guardado aquí con sus acordes.</p>';
+    $('list').innerHTML=lib.order.length?lib.order.map((id,i)=>{const s=lib.songs[id];return`<div class="song ${S&&S.id===id?'cur':''}" data-id="${id}"><div><b>${esc(s.title||id)}</b><small>${s.id.startsWith('c:')?'Carpeta Canciones':s.id.startsWith('f:')?'Archivo del PC':'YouTube'} · ${s.chords.length} acordes marcados</small></div><span class="acts"><button data-a="up" title="Subir">↑</button><button data-a="dn" title="Bajar">↓</button><button data-a="del" title="Quitar de la lista">✕</button></span></div>`}).join(''):'<p class="hint" style="padding:14px">La lista está vacía. Cada video que cargues queda guardado aquí con sus acordes.</p>';
   }
 }
 $('tabM').onclick=()=>{view='M';renderSide()};$('tabL').onclick=()=>{view='L';renderSide()};
@@ -382,7 +397,9 @@ document.addEventListener('keydown',e=>{
 });
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(b&&e.detail>0)b.blur()});
 renderSide();renderPal();
-try{const id=localStorage.getItem('rca-last');if(id&&id.startsWith('f:')&&lib.songs[id])openSong(id,false)}catch(e){}
+syncSongs(true).then(()=>{let id=null;try{id=localStorage.getItem('rca-last')}catch(e){}
+  if(id&&/^[fc]:/.test(id)&&lib.songs[id]&&!S)openSong(id,false);
+  else if(!S&&lib.order.length){const c=lib.order.find(i=>i.startsWith('c:'));if(c&&!id){view='L';renderSide()}}});
 const s=document.createElement('script');s.src='https://www.youtube.com/iframe_api';document.head.appendChild(s);
 }
 </script>

@@ -14,5 +14,8 @@ Reproductor de videos (archivos del computador o YouTube) con una cinta de acord
 
 Los datos se guardan en el navegador (localStorage) de cada equipo. Usa Exportar/Importar para respaldarlos o moverlos.
 
+## Carpeta Canciones
+Con `Abrir reproductor.bat`, todo video o audio que pongas en la carpeta `Canciones` (junto a la app) aparece solo en la Lista de temas.
+
 ## Uso sin internet en Windows
 Doble clic en `Abrir reproductor.bat` (abre un servidor local en http://localhost:8765). YouTube no reproduce videos si se abre `index.html` directamente con doble clic.
