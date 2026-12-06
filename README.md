@@ -1,10 +1,11 @@
 # Reproductor de repertorio
 
-Reproductor de videos de YouTube con una cinta de acordes que corre sobre el video. Sirve para estudiar repertorio: marcas los cambios de acorde a mano y quedan guardados para practicar después.
+Reproductor de videos (archivos del computador o YouTube) con una cinta de acordes que corre sobre el video. Sirve para estudiar repertorio: marcas los cambios de acorde a mano y quedan guardados para practicar después.
 
 **Abrir en línea:** https://eliseo20.github.io/reproductor-de-repertorio/
 
 ## Funciones
+- Videos o audios del computador: «Abrir archivo», arrastrarlos al reproductor, o «Carpeta de videos» para agregar una carpeta completa a la lista (Chrome o Edge).
 - Cinta de acordes: el acorde anterior a la izquierda, el actual al centro y el siguiente a la derecha, avanzando con el video.
 - Modo Grabar: teclas 1–9 (paleta de acordes del tema) o escribir un acorde + Enter para marcar el segundo exacto, con compensación de reacción.
 - Edición de marcas, deshacer (Ctrl+Z), mover todas.

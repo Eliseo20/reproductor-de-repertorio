@@ -38,8 +38,9 @@ header form{display:flex;gap:8px;flex:1;min-width:280px}header form input{flex:1
 .head{position:absolute;top:0;bottom:0;left:50%;width:2px;background:var(--acc);pointer-events:none}
 .head::before{content:"";position:absolute;top:0;left:-6px;border:7px solid transparent;border-top-color:var(--acc)}
 .empty{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute);pointer-events:none;font-size:14px;padding:0 20px;text-align:center}
+.vid.drop{outline:3px dashed var(--acc2);outline-offset:-6px}
 .vid{position:relative;aspect-ratio:16/9;background:#000;border:1px solid var(--line);overflow:hidden}
-.vid>div,.vid iframe{position:absolute;inset:0;width:100%;height:100%}
+.vid>div,.vid iframe,.vid video{position:absolute;inset:0;width:100%;height:100%}
 .shield{position:absolute;inset:0;cursor:pointer}
 .msg{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute);text-align:center;padding:20px}
 .now{display:flex;justify-content:space-between;gap:12px;background:var(--bg2);border:1px solid var(--line);border-top:0;padding:8px 14px;color:var(--mute);font-size:14px;flex-wrap:wrap}
@@ -75,7 +76,9 @@ kbd{background:var(--bg3);border:1px solid var(--line);border-radius:4px;padding
 <body>
 <header>
   <h1>Reproductor con acordes</h1>
-  <form id="f"><input id="url" placeholder="Pega un link de YouTube y pulsa Cargar" autocomplete="off"><button>Cargar</button></form>
+  <button id="openF" title="Videos o audios guardados en tu computador">Abrir archivo</button><input type="file" id="fileV" accept="video/*,audio/*,.mkv" multiple hidden>
+  <button id="dirB" title="Agrega a la lista todos los videos de una carpeta">Carpeta de videos</button>
+  <form id="f"><input id="url" placeholder="…o pega un link de YouTube" autocomplete="off"><button>Cargar</button></form>
 </header>
 <div class="wrap">
 <main>
@@ -84,8 +87,8 @@ kbd{background:var(--bg3);border:1px solid var(--line);border-radius:4px;padding
     <div class="track" id="track"></div><div class="head"></div>
     <div class="empty" id="empty">Aquí correrán los acordes. Activa <b>&nbsp;Grabar&nbsp;</b> y marca los cambios mientras suena el tema.</div>
   </div>
-  <div class="vid"><div id="yt"></div><div class="shield" id="shield" title="Clic: reproducir / pausar"></div>
-    <div class="msg" id="msg">Pega un link de YouTube arriba para empezar.</div></div>
+  <div class="vid" id="vbox"><div id="ytw"><div id="yt"></div></div><video id="vel" hidden playsinline></video><div class="shield" id="shield" title="Clic: reproducir / pausar"></div>
+    <div class="msg" id="msg">Abre un video de tu computador (o arrástralo aquí), o pega un link de YouTube.</div></div>
   <div class="now"><span>Anterior <b id="pv">–</b></span><span>Ahora <b id="cu">–</b></span><span>Siguiente <b id="nx">–</b> <span id="cd"></span></span></div>
   <input type="range" class="seek" id="seek" min="0" max="100" step="0.1" value="0" aria-label="Posición">
   <div class="bar">
@@ -136,13 +139,14 @@ let prefs={mode:'stop',lat:'0.15',zoom:110,vol:100,pre:'0'};
 try{Object.assign(prefs,JSON.parse(localStorage.getItem('rca-prefs')||'{}'))}catch(e){}
 const saveLib=()=>{try{localStorage.setItem(KEY,JSON.stringify(lib))}catch(e){}};
 const savePrefs=()=>{try{localStorage.setItem('rca-prefs',JSON.stringify(prefs))}catch(e){}};
-let S=null, player=null, ready=false, dur=0, rate=1, pps=+prefs.zoom, tr=0, recOn=false, loopOn=false, loops=0, curI=-2, view='M';
+let S=null, player=null, yt=null, ytReady=false, ready=false, dur=0, rate=1, pps=+prefs.zoom, tr=0, recOn=false, loopOn=false, loops=0, curI=-2, view='M';
 const undo=[];
 let pt=0,pp=0,pendingId=null;
 
 function toast(t){const e=$('toast');e.textContent=t;e.classList.add('show');clearTimeout(toast.h);toast.h=setTimeout(()=>e.classList.remove('show'),1600)}
 function fmt(t,d=1){if(!isFinite(t)||t<0)t=0;const m=Math.floor(t/60),s=t-m*60;return m+':'+(s<10?'0':'')+s.toFixed(d)}
 function parseT(s){s=String(s).trim().replace(',','.');if(!s)return NaN;if(s.includes(':')){const[m,x]=s.split(':');return(+m)*60+(+x)}return +s}
+function okId(id){return /^f:./.test(id)||!!vidId(id)}
 function vidId(u){u=u.trim();if(/^[\w-]{11}$/.test(u))return u;const m=u.match(/(?:v=|youtu\.be\/|shorts\/|embed\/|live\/)([\w-]{11})/);return m?m[1]:null}
 
 // Transposición (cifrado americano o latino)
@@ -158,9 +162,11 @@ function openSong(id,autoplay){
   S=lib.songs[id];undo.length=0;loopOn=false;loops=0;curI=-2;
   $('palIn').value=S.palette||'';$('ttl').textContent=S.title||'Cargando…';$('msg').hidden=true;
   dur=0;buildLane();renderPal();renderSide();updLoopUI();
-  if(player&&ready){autoplay?player.loadVideoById(id):player.cueVideoById(id)}
-  else if(player||makePlayer.busy)pendingId=id;
-  else makePlayer(id,autoplay);
+  if(id.startsWith('f:')){useVideo();openLocal(S,autoplay)}
+  else{useYT();
+    if(yt&&ytReady){autoplay?yt.loadVideoById(id):yt.cueVideoById(id)}
+    else if(yt||makePlayer.busy)pendingId=id;
+    else makePlayer(id,autoplay);}
   try{localStorage.setItem('rca-last',id)}catch(e){}
 }
 function touch(){S.updated=Date.now();saveLib()}
@@ -177,16 +183,16 @@ function mark(c){
 }
 
 // Reproductor de YouTube
-window.onYouTubeIframeAPIReady=()=>{let id=null;try{id=localStorage.getItem('rca-last')}catch(e){}if(id&&lib.songs[id]&&!S)openSong(id,false)};
+window.onYouTubeIframeAPIReady=()=>{let id=null;try{id=localStorage.getItem('rca-last')}catch(e){}if(id&&lib.songs[id]&&!S&&!id.startsWith('f:'))openSong(id,false)};
 function makePlayer(id,autoplay){
   makePlayer.busy=true;
   if(!window.YT||!YT.Player){$('msg').hidden=false;$('msg').textContent='Cargando YouTube…';setTimeout(()=>makePlayer(id,autoplay),400);return}
-  player=new YT.Player('yt',{videoId:id,playerVars:{controls:0,disablekb:1,rel:0,playsinline:1,modestbranding:1,iv_load_policy:3,origin:location.origin},
-    events:{onReady:()=>{ready=true;player.setVolume(+prefs.vol);fillRates();$('msg').hidden=true;if(pendingId&&pendingId!==id)player.loadVideoById(pendingId);else if(autoplay)player.playVideo();pendingId=null},
-      onStateChange:onState,
+  yt=player=new YT.Player('yt',{videoId:id,playerVars:{controls:0,disablekb:1,rel:0,playsinline:1,modestbranding:1,iv_load_policy:3,origin:location.origin},
+    events:{onReady:()=>{ytReady=true;if(player!==yt)return;ready=true;yt.setVolume(+prefs.vol);yt.setPlaybackRate(rate);fillRates();$('msg').hidden=true;if(pendingId&&pendingId!==id)yt.loadVideoById(pendingId);else if(autoplay)yt.playVideo();pendingId=null},
+      onStateChange:e=>{if(player===yt)onState(e)},
       onError:e=>{const m={2:'El link no es válido.',5:'Este video no se puede reproducir aquí.',100:'El video no existe o es privado.',101:'El dueño de este video no permite reproducirlo fuera de YouTube.',150:'El dueño de este video no permite reproducirlo fuera de YouTube.',153:'YouTube rechazó la reproducción: abre la app con «Abrir reproductor.bat», no con doble clic en index.html.'};$('msg').hidden=false;$('msg').textContent=m[e.data]||('Error de YouTube '+e.data)}}});
 }
-function fillRates(){const r=(player.getAvailablePlaybackRates&&player.getAvailablePlaybackRates())||[0.25,0.5,0.75,1,1.25,1.5,2];$('rate').innerHTML=r.map(x=>`<option value="${x}" ${x==1?'selected':''}>${String(x).replace('.',',')}×</option>`).join('')}
+function fillRates(){const r=(player.getAvailablePlaybackRates&&player.getAvailablePlaybackRates())||[0.25,0.5,0.75,1,1.25,1.5,2];if(!r.includes(rate))rate=1;$('rate').innerHTML=r.map(x=>`<option value="${x}" ${x==rate?'selected':''}>${String(x).replace('.',',')}×</option>`).join('')}
 function onState(e){
   const st=e.data;$('play').textContent=st===1?'❚❚ Pausa':'▶ Reproducir';
   if(st===1||st===5||st===2){const d=player.getDuration();if(d&&d!==dur){dur=d;$('seek').max=d;buildLane()}
@@ -205,6 +211,45 @@ function now(){
 }
 function seek(t){if(!player||!ready)return;t=Math.max(0,dur?Math.min(t,dur-0.05):t);player.seekTo(t,true);pt=t;pp=performance.now()}
 function toggle(){if(!player||!ready)return;player.getPlayerState()===1?player.pauseVideo():player.playVideo()}
+
+// Videos del computador
+const V=$('vel'),files=new Map(),handles=new Map();let dirH=null;
+const vp={getCurrentTime:()=>V.currentTime,getPlayerState:()=>V.ended?0:V.paused?2:1,getDuration:()=>V.duration||0,seekTo:t=>{V.currentTime=t},
+  playVideo:()=>{V.play().catch(()=>{})},pauseVideo:()=>V.pause(),setPlaybackRate:r=>{V.playbackRate=r;V.preservesPitch=true},setVolume:v=>{V.volume=v/100},
+  getAvailablePlaybackRates:()=>[0.25,0.4,0.5,0.6,0.7,0.75,0.8,0.85,0.9,1,1.1,1.25,1.5,2],getVideoData:()=>({title:''})};
+['play','playing','pause','ended','loadedmetadata'].forEach(ev=>V.addEventListener(ev,()=>{if(player===vp)onState({data:V.ended?0:V.paused?2:1})}));
+V.addEventListener('error',()=>{if(player===vp&&V.getAttribute('src')){$('msg').hidden=false;$('msg').textContent='El navegador no puede reproducir este archivo. Prueba con MP4 (H.264) o WebM.'}});
+function useVideo(){if(yt&&ytReady&&yt.pauseVideo)yt.pauseVideo();$('ytw').hidden=true;V.hidden=false;player=vp;ready=true;vp.setVolume(+prefs.vol);fillRates();vp.setPlaybackRate(rate)}
+function useYT(){V.pause();V.hidden=true;$('ytw').hidden=false;player=yt;ready=ytReady;if(ytReady){fillRates();yt.setPlaybackRate(rate);yt.setVolume(+prefs.vol)}}
+const VEXT=/\.(mp4|webm|mkv|mov|m4v|ogv|mp3|m4a|wav|ogg|opus|flac|aac)$/i;
+const lid=f=>'f:'+f.name;
+function addLocal(f){files.set(f.name,f);const id=lid(f);if(lib.songs[id])return 0;lib.songs[id]={id,file:f.name,title:f.name.replace(/\.[^.]+$/,''),chords:[],palette:'',a:null,b:null};lib.order.push(id);return 1}
+function idb(){return new Promise((ok,ko)=>{const r=indexedDB.open('rca',1);r.onupgradeneeded=()=>r.result.createObjectStore('h');r.onsuccess=()=>ok(r.result);r.onerror=()=>ko(r.error)})}
+async function idbGet(k){const db=await idb();return new Promise(ok=>{const q=db.transaction('h').objectStore('h').get(k);q.onsuccess=()=>ok(q.result);q.onerror=()=>ok(null)})}
+async function idbSet(k,v){const db=await idb();db.transaction('h','readwrite').objectStore('h').put(v,k)}
+async function perm(h){const o={mode:'read'};try{if(await h.queryPermission(o)==='granted')return true;return await h.requestPermission(o)==='granted'}catch(e){return false}}
+async function scan(h,d=0){for await(const [n,e] of h.entries()){if(e.kind==='file'&&VEXT.test(n))handles.set(n,e);else if(e.kind==='directory'&&d<2)await scan(e,d+1)}}
+async function getFile(name){
+  if(files.has(name))return files.get(name);
+  if(dirH&&await perm(dirH)){if(!handles.has(name)){handles.clear();await scan(dirH)}const h=handles.get(name);if(h){const f=await h.getFile();files.set(name,f);return f}}
+  return null}
+async function openLocal(song,autoplay){
+  const f=await getFile(song.file||song.id.slice(2));if(S!==song)return;
+  if(!f){V.removeAttribute('src');$('msg').hidden=false;$('msg').innerHTML='No encuentro el archivo <b>&nbsp;'+esc(song.file||'')+'&nbsp;</b>.<br>Ábrelo con «Abrir archivo» o elige su carpeta con «Carpeta de videos».';return}
+  if(V.src.startsWith('blob:'))URL.revokeObjectURL(V.src);V.src=URL.createObjectURL(f);V.playbackRate=rate;V.preservesPitch=true;if(autoplay)V.play().catch(()=>{});
+}
+async function addDir(){if(!await perm(dirH))return;handles.clear();await scan(dirH);let n=0;for(const [name,h] of handles){if(!lib.songs['f:'+name]){lib.songs['f:'+name]={id:'f:'+name,file:name,title:name.replace(/\.[^.]+$/,''),chords:[],palette:'',a:null,b:null};lib.order.push('f:'+name);n++}}
+  saveLib();view='L';renderSide();toast(handles.size+' archivos en la carpeta · '+n+' nuevos en la lista')}
+$('dirB').onclick=async()=>{if(!window.showDirectoryPicker){toast('Este navegador no permite elegir carpetas. Usa Chrome o Edge, o «Abrir archivo».');return}
+  try{dirH=await showDirectoryPicker({id:'rca-videos',mode:'read'});await idbSet('dir',dirH).catch(()=>{});await addDir()}catch(e){}};
+idbGet('dir').then(h=>{if(h)dirH=h}).catch(()=>{});
+$('openF').onclick=()=>$('fileV').click();
+function addFiles(fs){fs=fs.filter(f=>VEXT.test(f.name)||/^(video|audio)\//.test(f.type));if(!fs.length){toast('Eso no parece un video o audio');return}
+  fs.forEach(addLocal);saveLib();openSong(lid(fs[0]),true);if(fs.length>1){view='L';renderSide();toast(fs.length+' archivos agregados a la lista')}}
+$('fileV').onchange=()=>{const fs=[...$('fileV').files];$('fileV').value='';if(fs.length)addFiles(fs)};
+$('vbox').addEventListener('dragover',e=>{e.preventDefault();$('vbox').classList.add('drop')});
+$('vbox').addEventListener('dragleave',()=>$('vbox').classList.remove('drop'));
+$('vbox').addEventListener('drop',e=>{e.preventDefault();$('vbox').classList.remove('drop');addFiles([...e.dataTransfer.files])});
 
 // Cinta de acordes
 function endOf(i){return i<S.chords.length-1?S.chords[i+1].t:Math.max(dur||0,S.chords[i].t+6)}
@@ -270,7 +315,7 @@ function renderSide(){
     $('list').innerHTML=S.chords.map((m,i)=>`<div class="row" data-i="${i}"><span class="n">${i+1}</span><input class="tt" value="${fmt(m.t,2)}" aria-label="Tiempo"><input class="c" value="${esc(m.c)}" aria-label="Acorde"><span class="acts"><button data-a="go" title="Ir aquí">▶</button><button data-a="m" title="−0,05 s">−</button><button data-a="p" title="+0,05 s">+</button><button data-a="x" title="Borrar">✕</button></span></div>`).join('');
     curI=-2;
   }else{
-    $('list').innerHTML=lib.order.length?lib.order.map((id,i)=>{const s=lib.songs[id];return`<div class="song ${S&&S.id===id?'cur':''}" data-id="${id}"><div><b>${esc(s.title||id)}</b><small>${s.chords.length} acordes marcados</small></div><span class="acts"><button data-a="up" title="Subir">↑</button><button data-a="dn" title="Bajar">↓</button><button data-a="del" title="Quitar de la lista">✕</button></span></div>`}).join(''):'<p class="hint" style="padding:14px">La lista está vacía. Cada video que cargues queda guardado aquí con sus acordes.</p>';
+    $('list').innerHTML=lib.order.length?lib.order.map((id,i)=>{const s=lib.songs[id];return`<div class="song ${S&&S.id===id?'cur':''}" data-id="${id}"><div><b>${esc(s.title||id)}</b><small>${s.id.startsWith('f:')?'Archivo del PC':'YouTube'} · ${s.chords.length} acordes marcados</small></div><span class="acts"><button data-a="up" title="Subir">↑</button><button data-a="dn" title="Bajar">↓</button><button data-a="del" title="Quitar de la lista">✕</button></span></div>`}).join(''):'<p class="hint" style="padding:14px">La lista está vacía. Cada video que cargues queda guardado aquí con sus acordes.</p>';
   }
 }
 $('tabM').onclick=()=>{view='M';renderSide()};$('tabL').onclick=()=>{view='L';renderSide()};
@@ -299,7 +344,7 @@ $('exS').onclick=()=>{if(S)dl('acordes-'+slug(S.title)+'.json',{tipo:'tema',tema
 $('exA').onclick=()=>dl('acordes-biblioteca.json',{tipo:'biblioteca',biblioteca:lib});
 $('imp').onclick=()=>$('file').click();
 $('file').onchange=async()=>{const f=$('file').files[0];if(!f)return;$('file').value='';
-  try{const j=JSON.parse(await f.text());const add=s=>{if(!s||!vidId(s.id||'')||!Array.isArray(s.chords))return 0;
+  try{const j=JSON.parse(await f.text());const add=s=>{if(!s||!okId(String(s.id||''))||!Array.isArray(s.chords))return 0;
       s.chords=s.chords.filter(m=>isFinite(m.t)&&m.c).map(m=>({t:+m.t,c:String(m.c)}));if(!lib.songs[s.id])lib.order.push(s.id);lib.songs[s.id]=Object.assign({title:'',palette:'',a:null,b:null},s);return 1};
     let n=0;if(j.tipo==='biblioteca'&&j.biblioteca)for(const id of j.biblioteca.order||Object.keys(j.biblioteca.songs))n+=add(j.biblioteca.songs[id]);else n+=add(j.tema||j);
     saveLib();if(S&&lib.songs[S.id]){S=lib.songs[S.id];buildLane();renderPal()}view='L';renderSide();toast(n?n+' tema(s) importado(s)':'El archivo no tiene temas válidos')}
@@ -337,7 +382,7 @@ document.addEventListener('keydown',e=>{
 });
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(b&&e.detail>0)b.blur()});
 renderSide();renderPal();
-if(location.protocol==='file:'){$('msg').innerHTML='YouTube no reproduce videos en un archivo abierto con doble clic.<br>Abre la app con <b>&nbsp;Abrir reproductor.bat&nbsp;</b>.'}
+try{const id=localStorage.getItem('rca-last');if(id&&id.startsWith('f:')&&lib.songs[id])openSong(id,false)}catch(e){}
 const s=document.createElement('script');s.src='https://www.youtube.com/iframe_api';document.head.appendChild(s);
 }
 </script>
