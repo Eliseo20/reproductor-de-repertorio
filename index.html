@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Reproductor con acordes</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&family=Archivo+Narrow:wght@600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: sala de ensayo, concentrada; nada distrae del video y los acordes.
+   IDEA: una cinta de cifrado que corre bajo un cabezal fijo, como un atril que avanza solo.
+   PICTURE: el video con la cinta de acordes pegada encima; el cabezal coral marca el ahora.
+   COLOUR and TYPE: fondo tinta azul profunda, tarjetas de acorde claras, acento coral. Archivo + Archivo Narrow.
+   LAYOUT: columna principal (cinta, video, transporte, grabación) y panel lateral (marcas / lista). */
+:root{color-scheme:dark;--bg:#0f1620;--bg2:#17212d;--bg3:#202d3c;--line:#2d3c4e;--ink:#e9eef3;--mute:#93a3b5;--card:#eef1f4;--cardink:#14202c;--acc:#ff5a4e;--acc2:#4fc1c6;--loop:rgba(79,193,198,.18)}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Archivo,system-ui,sans-serif}
+button,input,select{font:inherit;color:inherit}
+button{background:var(--bg3);border:1px solid var(--line);border-radius:8px;padding:8px 12px;cursor:pointer;min-height:38px}
+button:hover{border-color:var(--mute)}button.on{background:var(--acc2);color:#062024;border-color:var(--acc2)}
+button.rec.on{background:var(--acc);border-color:var(--acc);color:#fff}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--acc2);outline-offset:2px}
+input,select{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:38px}
+header{display:flex;gap:12px;align-items:center;padding:14px max(2vw,16px);border-bottom:1px solid var(--line);flex-wrap:wrap}
+header h1{font:800 20px/1 Archivo;margin:0 12px 0 0;white-space:nowrap}
+header form{display:flex;gap:8px;flex:1;min-width:280px}header form input{flex:1}
+.wrap{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:20px;padding:18px max(2vw,16px);max-width:1500px;margin:auto}
+@media(max-width:1000px){.wrap{grid-template-columns:minmax(0,1fr)}}
+.title{font:600 17px/1.3 Archivo;margin:0 0 10px;color:var(--mute)}
+.lane{position:relative;height:96px;background:var(--bg2);border:1px solid var(--line);border-bottom:0;border-radius:12px 12px 0 0;overflow:hidden;cursor:pointer;user-select:none}
+.track{position:absolute;top:0;bottom:0;left:0;will-change:transform}
+.blk{position:absolute;top:12px;bottom:12px;background:var(--bg3);color:var(--ink);border-radius:8px;border-left:3px solid var(--mute);overflow:hidden;display:flex;align-items:center;padding-left:10px;font:700 30px/1 "Archivo Narrow",sans-serif;white-space:nowrap;opacity:.55;transition:opacity .15s}
+.blk.cur{background:var(--card);color:var(--cardink);border-left-color:var(--acc);opacity:1}
+.blk.cur::after{content:"";position:absolute;left:0;bottom:0;height:5px;width:calc(var(--p,0)*100%);background:var(--acc)}
+.blk.nx{opacity:.85;border-left-color:var(--acc2)}
+.loopr{position:absolute;top:0;bottom:0;background:var(--loop);border-left:2px solid var(--acc2);border-right:2px solid var(--acc2);pointer-events:none}
+.head{position:absolute;top:0;bottom:0;left:50%;width:2px;background:var(--acc);pointer-events:none}
+.head::before{content:"";position:absolute;top:0;left:-6px;border:7px solid transparent;border-top-color:var(--acc)}
+.empty{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute);pointer-events:none;font-size:14px;padding:0 20px;text-align:center}
+.vid{position:relative;aspect-ratio:16/9;background:#000;border:1px solid var(--line);overflow:hidden}
+.vid>div,.vid iframe{position:absolute;inset:0;width:100%;height:100%}
+.shield{position:absolute;inset:0;cursor:pointer}
+.msg{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute);text-align:center;padding:20px}
+.now{display:flex;justify-content:space-between;gap:12px;background:var(--bg2);border:1px solid var(--line);border-top:0;padding:8px 14px;color:var(--mute);font-size:14px;flex-wrap:wrap}
+.now b{color:var(--ink);font:700 18px/1 "Archivo Narrow",sans-serif}
+.seek{width:100%;margin:12px 0 4px;accent-color:var(--acc);padding:0;border:0;min-height:20px;background:none}
+.bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}
+.bar label{color:var(--mute);font-size:13px;display:flex;gap:6px;align-items:center}
+.t{font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--mute);min-width:120px}
+.grp{display:flex;gap:6px;align-items:center;padding-right:10px;margin-right:4px;border-right:1px solid var(--line)}
+.panel{background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:14px;margin-top:14px}
+.panel h2{font:700 15px/1.2 Archivo;margin:0 0 10px}
+.pal{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.pal button{font:700 18px/1 "Archivo Narrow";min-width:56px}.pal small{display:block;font:400 11px Archivo;color:var(--mute)}
+.hint{color:var(--mute);font-size:13px;margin:8px 0 0}
+kbd{background:var(--bg3);border:1px solid var(--line);border-radius:4px;padding:0 5px;font-size:12px}
+.side{display:flex;flex-direction:column;min-height:0}
+.tabs{display:flex;gap:6px;margin-bottom:10px}.tabs button{flex:1}
+.list{background:var(--bg2);border:1px solid var(--line);border-radius:12px;overflow:auto;max-height:calc(100vh - 230px);min-height:200px}
+.row{display:grid;grid-template-columns:30px 82px minmax(0,1fr) auto;gap:6px;align-items:center;padding:6px 8px;border-bottom:1px solid var(--line)}
+.row.cur{background:var(--bg3);box-shadow:inset 3px 0 var(--acc)}
+.row input{min-height:32px;padding:4px 6px;width:100%}.row .c{font:700 16px "Archivo Narrow",sans-serif}
+.row button{min-height:32px;padding:2px 8px}.row .n{color:var(--mute);font-size:12px;text-align:right}
+.acts{display:flex;gap:4px}
+.song{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:center;padding:10px;border-bottom:1px solid var(--line);cursor:pointer}
+.song.cur{background:var(--bg3);box-shadow:inset 3px 0 var(--acc)}
+.song small{display:block;color:var(--mute)}
+.foot{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--card);color:var(--cardink);padding:10px 16px;border-radius:8px;opacity:0;transition:opacity .2s;pointer-events:none;font-weight:600}
+.toast.show{opacity:1}
+@media(prefers-reduced-motion:reduce){.blk{transition:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Reproductor con acordes</h1>
+  <form id="f"><input id="url" placeholder="Pega un link de YouTube y pulsa Cargar" autocomplete="off"><button>Cargar</button></form>
+</header>
+<div class="wrap">
+<main>
+  <p class="title" id="ttl">Ningún tema cargado</p>
+  <div class="lane" id="lane" title="Clic: ir a ese momento · Mayús+clic en un acorde: bucle en ese acorde">
+    <div class="track" id="track"></div><div class="head"></div>
+    <div class="empty" id="empty">Aquí correrán los acordes. Activa <b>&nbsp;Grabar&nbsp;</b> y marca los cambios mientras suena el tema.</div>
+  </div>
+  <div class="vid"><div id="yt"></div><div class="shield" id="shield" title="Clic: reproducir / pausar"></div>
+    <div class="msg" id="msg">Pega un link de YouTube arriba para empezar.</div></div>
+  <div class="now"><span>Anterior <b id="pv">–</b></span><span>Ahora <b id="cu">–</b></span><span>Siguiente <b id="nx">–</b> <span id="cd"></span></span></div>
+  <input type="range" class="seek" id="seek" min="0" max="100" step="0.1" value="0" aria-label="Posición">
+  <div class="bar">
+    <div class="grp"><button id="play" title="Espacio">▶ Reproducir</button><span class="t" id="time">0:00.0 / 0:00</span></div>
+    <div class="grp"><label>Velocidad <select id="rate"></select></label></div>
+    <div class="grp"><button id="ba" title="Tecla [">A</button><button id="bb" title="Tecla ]">B</button><button id="bl" title="Tecla L">Bucle</button><button id="bc" title="Tecla K">Bucle en acorde</button>
+      <label>Entrada <select id="pre"><option value="0">0 s</option><option value="1">1 s</option><option value="2">2 s</option><option value="4">4 s</option></select></label><span class="t" id="lc" style="min-width:0"></span></div>
+    <div class="grp"><label>Al terminar <select id="mode"><option value="stop">Detener</option><option value="repeat">Repetir tema</option><option value="next">Siguiente de la lista</option></select></label></div>
+    <label>Transponer <button id="tm">−</button><b id="tv">0</b><button id="tp">+</button></label>
+    <label>Zoom <input type="range" id="zoom" min="30" max="260" value="110" style="width:90px;padding:0;border:0"></label>
+    <label>Volumen <input type="range" id="vol" min="0" max="100" value="100" style="width:80px;padding:0;border:0"></label>
+  </div>
+  <section class="panel">
+    <h2>Marcar cambios de acorde</h2>
+    <div class="bar">
+      <button class="rec" id="rec" title="Tecla R">● Grabar</button>
+      <input id="chord" placeholder="Acorde (ej: Am7) y Enter" style="width:190px" autocomplete="off">
+      <label>Acordes del tema <input id="palIn" placeholder="C G Am F" style="width:220px" autocomplete="off"></label>
+      <label title="Se resta al tiempo de cada marca para compensar tu reacción">Compensar reacción <select id="lat"><option value="0">0 s</option><option value="0.1">0,10 s</option><option value="0.15">0,15 s</option><option value="0.2">0,20 s</option><option value="0.3">0,30 s</option></select></label>
+    </div>
+    <div class="pal" id="pal"></div>
+    <p class="hint">Con <b>Grabar</b> activo: pulsa <kbd>1</kbd>–<kbd>9</kbd> para marcar el acorde de la paleta en el segundo actual, o escribe un acorde y pulsa <kbd>Enter</kbd>.
+    <kbd>Espacio</kbd> reproducir/pausa · <kbd>←</kbd><kbd>→</kbd> ±2 s · <kbd>Mayús</kbd>+flechas ±0,1 s · <kbd>[</kbd> <kbd>]</kbd> punto A/B · <kbd>L</kbd> bucle · <kbd>K</kbd> bucle en acorde · <kbd>Ctrl</kbd>+<kbd>Z</kbd> deshacer · <kbd>Supr</kbd> borra la marca actual.</p>
+  </section>
+</main>
+<aside class="side">
+  <div class="tabs"><button id="tabM" class="on">Marcas</button><button id="tabL">Lista de temas</button></div>
+  <div class="list" id="list"></div>
+  <div class="foot" id="footM">
+    <label style="color:var(--mute);font-size:13px;display:flex;gap:6px;align-items:center">Mover todas <button id="sm">−0,1 s</button><button id="sp">+0,1 s</button></label>
+    <button id="clr">Borrar todas</button>
+  </div>
+  <div class="foot" id="footL" hidden>
+    <button id="exS">Exportar tema</button><button id="exA">Exportar todo</button>
+    <button id="imp">Importar JSON</button><input type="file" id="file" accept=".json,application/json" hidden>
+  </div>
+</aside>
+</div>
+<div class="toast" id="toast"></div>
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const KEY='rca-lib-v1';
+let lib={order:[],songs:{}};
+try{const j=JSON.parse(localStorage.getItem(KEY));if(j&&j.songs)lib=j}catch(e){}
+let prefs={mode:'stop',lat:'0.15',zoom:110,vol:100,pre:'0'};
+try{Object.assign(prefs,JSON.parse(localStorage.getItem('rca-prefs')||'{}'))}catch(e){}
+const saveLib=()=>{try{localStorage.setItem(KEY,JSON.stringify(lib))}catch(e){}};
+const savePrefs=()=>{try{localStorage.setItem('rca-prefs',JSON.stringify(prefs))}catch(e){}};
+let S=null, player=null, ready=false, dur=0, rate=1, pps=+prefs.zoom, tr=0, recOn=false, loopOn=false, loops=0, curI=-2, view='M';
+const undo=[];
+let pt=0,pp=0,pendingId=null;
+
+function toast(t){const e=$('toast');e.textContent=t;e.classList.add('show');clearTimeout(toast.h);toast.h=setTimeout(()=>e.classList.remove('show'),1600)}
+function fmt(t,d=1){if(!isFinite(t)||t<0)t=0;const m=Math.floor(t/60),s=t-m*60;return m+':'+(s<10?'0':'')+s.toFixed(d)}
+function parseT(s){s=String(s).trim().replace(',','.');if(!s)return NaN;if(s.includes(':')){const[m,x]=s.split(':');return(+m)*60+(+x)}return +s}
+function vidId(u){u=u.trim();if(/^[\w-]{11}$/.test(u))return u;const m=u.match(/(?:v=|youtu\.be\/|shorts\/|embed\/|live\/)([\w-]{11})/);return m?m[1]:null}
+
+// Transposición (cifrado americano o latino)
+const SH=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'],FL=['C','Db','D','Eb','E','F','Gb','G','Ab','A','Bb','B'];
+const LA=['Do','Do#','Re','Re#','Mi','Fa','Fa#','Sol','Sol#','La','La#','Si'],LAF=['Do','Reb','Re','Mib','Mi','Fa','Solb','Sol','Lab','La','Sib','Si'];
+const BASE={C:0,D:2,E:4,F:5,G:7,A:9,B:11,Do:0,Re:2,Mi:4,Fa:5,Sol:7,La:9,Si:11};
+function trNote(n,k){const m=n.match(/^(Do|Re|Mi|Fa|Sol|La|Si|[A-G])([#b]?)(.*)$/);if(!m)return n;const v=(BASE[m[1]]+(m[2]==='#'?1:m[2]==='b'?-1:0)+k+120)%12;const lat=m[1].length>1;const fl=m[2]==='b';return(lat?(fl?LAF:LA):(fl?FL:SH))[v]+m[3]}
+function trC(c){if(!tr)return c;return c.split('/').map(p=>trNote(p,tr)).join('/')}
+
+// Biblioteca / tema actual
+function openSong(id,autoplay){
+  if(!lib.songs[id]){lib.songs[id]={id,title:'',chords:[],palette:'',a:null,b:null};lib.order.push(id);saveLib()}
+  S=lib.songs[id];undo.length=0;loopOn=false;loops=0;curI=-2;
+  $('palIn').value=S.palette||'';$('ttl').textContent=S.title||'Cargando…';$('msg').hidden=true;
+  dur=0;buildLane();renderPal();renderSide();updLoopUI();
+  if(player&&ready){autoplay?player.loadVideoById(id):player.cueVideoById(id)}
+  else if(player||makePlayer.busy)pendingId=id;
+  else makePlayer(id,autoplay);
+  try{localStorage.setItem('rca-last',id)}catch(e){}
+}
+function touch(){S.updated=Date.now();saveLib()}
+function snap(){undo.push(JSON.stringify(S.chords));if(undo.length>200)undo.shift()}
+function sortC(){S.chords.sort((a,b)=>a.t-b.t)}
+function changed(){sortC();touch();curI=-2;buildLane();renderSide()}
+
+function mark(c){
+  if(!S||!c)return;c=c.trim();if(!c)return;
+  const t=Math.max(0,Math.round((now()-(+prefs.lat))*100)/100);
+  snap();const near=S.chords.find(m=>Math.abs(m.t-t)<0.08);
+  if(near)near.c=c;else S.chords.push({t,c});
+  changed();toast(c+' en '+fmt(t,2));
+}
+
+// Reproductor de YouTube
+window.onYouTubeIframeAPIReady=()=>{let id=null;try{id=localStorage.getItem('rca-last')}catch(e){}if(id&&lib.songs[id]&&!S)openSong(id,false)};
+function makePlayer(id,autoplay){
+  makePlayer.busy=true;
+  if(!window.YT||!YT.Player){$('msg').hidden=false;$('msg').textContent='Cargando YouTube…';setTimeout(()=>makePlayer(id,autoplay),400);return}
+  player=new YT.Player('yt',{videoId:id,playerVars:{controls:0,disablekb:1,rel:0,playsinline:1,modestbranding:1,iv_load_policy:3,origin:location.origin},
+    events:{onReady:()=>{ready=true;player.setVolume(+prefs.vol);fillRates();$('msg').hidden=true;if(pendingId&&pendingId!==id)player.loadVideoById(pendingId);else if(autoplay)player.playVideo();pendingId=null},
+      onStateChange:onState,
+      onError:e=>{const m={2:'El link no es válido.',5:'Este video no se puede reproducir aquí.',100:'El video no existe o es privado.',101:'El dueño de este video no permite reproducirlo fuera de YouTube.',150:'El dueño de este video no permite reproducirlo fuera de YouTube.',153:'YouTube rechazó la reproducción: abre la app con «Abrir reproductor.bat», no con doble clic en index.html.'};$('msg').hidden=false;$('msg').textContent=m[e.data]||('Error de YouTube '+e.data)}}});
+}
+function fillRates(){const r=(player.getAvailablePlaybackRates&&player.getAvailablePlaybackRates())||[0.25,0.5,0.75,1,1.25,1.5,2];$('rate').innerHTML=r.map(x=>`<option value="${x}" ${x==1?'selected':''}>${String(x).replace('.',',')}×</option>`).join('')}
+function onState(e){
+  const st=e.data;$('play').textContent=st===1?'❚❚ Pausa':'▶ Reproducir';
+  if(st===1||st===5||st===2){const d=player.getDuration();if(d&&d!==dur){dur=d;$('seek').max=d;buildLane()}
+    const vd=player.getVideoData&&player.getVideoData();if(S&&vd&&vd.title&&S.title!==vd.title){S.title=vd.title;$('ttl').textContent=vd.title;touch();renderSide()}}
+  if(st===0){
+    if(loopOn&&S.a!=null){seek(S.a-(+prefs.pre));player.playVideo();return}
+    if(prefs.mode==='repeat'){seek(0);player.playVideo()}
+    else if(prefs.mode==='next'){const i=lib.order.indexOf(S.id);if(i>=0&&i<lib.order.length-1)openSong(lib.order[i+1],true);else toast('Fin de la lista')}
+  }
+}
+function now(){
+  if(!player||!ready||!player.getCurrentTime)return 0;
+  const t=player.getCurrentTime(),p=performance.now();
+  if(t!==pt){pt=t;pp=p;return t}
+  return player.getPlayerState()===1?pt+(p-pp)/1000*rate:t;
+}
+function seek(t){if(!player||!ready)return;t=Math.max(0,dur?Math.min(t,dur-0.05):t);player.seekTo(t,true);pt=t;pp=performance.now()}
+function toggle(){if(!player||!ready)return;player.getPlayerState()===1?player.pauseVideo():player.playVideo()}
+
+// Cinta de acordes
+function endOf(i){return i<S.chords.length-1?S.chords[i+1].t:Math.max(dur||0,S.chords[i].t+6)}
+function buildLane(){
+  const tk=$('track');if(!S){tk.innerHTML='';return}
+  const C=S.chords;$('empty').hidden=C.length>0;
+  let h=C.map((m,i)=>`<div class="blk" data-i="${i}" style="left:${m.t*pps}px;width:${Math.max(3,(endOf(i)-m.t)*pps-3)}px"><span>${esc(trC(m.c))}</span></div>`).join('');
+  if(S.a!=null&&S.b!=null)h+=`<div class="loopr" style="left:${S.a*pps}px;width:${(S.b-S.a)*pps}px;display:${loopOn?'block':'none'}"></div>`;
+  tk.innerHTML=h;curI=-2;
+}
+function idxAt(t){const C=S.chords;let i=-1;for(let k=0;k<C.length;k++){if(C[k].t<=t+0.001)i=k;else break}return i}
+$('lane').addEventListener('click',e=>{
+  if(!S)return;const r=$('lane').getBoundingClientRect();const t=now()+(e.clientX-r.left-r.width/2)/pps;
+  if(e.shiftKey){const b=e.target.closest('.blk');if(b){const i=+b.dataset.i;setLoop(S.chords[i].t,endOf(i));return}}
+  seek(t);
+});
+
+function frame(){
+  requestAnimationFrame(frame);
+  if(!S)return;const t=now();
+  if(loopOn&&S.a!=null&&S.b!=null&&t>=S.b){loops++;seek(S.a-(+prefs.pre));$('lc').textContent='Vuelta '+(loops+1)}
+  $('track').style.transform=`translateX(${$('lane').clientWidth/2-t*pps}px)`;
+  const C=S.chords,i=idxAt(t);
+  if(i!==curI){
+    document.querySelectorAll('.blk.cur,.blk.nx').forEach(b=>b.classList.remove('cur','nx'));
+    const b=document.querySelector(`.blk[data-i="${i}"]`);if(b)b.classList.add('cur');
+    const n=document.querySelector(`.blk[data-i="${i+1}"]`);if(n)n.classList.add('nx');
+    $('pv').textContent=i>0?trC(C[i-1].c):'–';$('cu').textContent=i>=0?trC(C[i].c):'–';$('nx').textContent=C[i+1]?trC(C[i+1].c):'–';
+    document.querySelectorAll('.row.cur').forEach(r=>r.classList.remove('cur'));
+    const row=document.querySelector(`.row[data-i="${i}"]`);
+    if(row){row.classList.add('cur');if(!$('list').contains(document.activeElement))row.scrollIntoView({block:'nearest'})}
+    curI=i;
+  }
+  if(i>=0){const b=document.querySelector('.blk.cur');if(b)b.style.setProperty('--p',Math.min(1,(t-C[i].t)/(endOf(i)-C[i].t)))}
+  $('cd').textContent=C[i+1]?'en '+(C[i+1].t-t).toFixed(1).replace('.',',')+' s':'';
+  $('time').textContent=fmt(t)+' / '+fmt(dur,0);
+  if(document.activeElement!==$('seek'))$('seek').value=t;
+}
+requestAnimationFrame(frame);
+
+// Bucle A-B
+function setLoop(a,b){if(!S)return;S.a=Math.max(0,Math.round(a*100)/100);S.b=Math.round(b*100)/100;if(S.b<=S.a)S.b=S.a+1;loopOn=true;loops=0;touch();buildLane();updLoopUI();seek(S.a-(+prefs.pre));toast('Bucle '+fmt(S.a,2)+' → '+fmt(S.b,2))}
+function updLoopUI(){$('bl').classList.toggle('on',loopOn);$('ba').classList.toggle('on',S&&S.a!=null);$('bb').classList.toggle('on',S&&S.b!=null);
+  $('ba').textContent=S&&S.a!=null?'A '+fmt(S.a):'A';$('bb').textContent=S&&S.b!=null?'B '+fmt(S.b):'B';if(!loopOn)$('lc').textContent='';
+  const l=document.querySelector('.loopr');if(l)l.style.display=loopOn?'block':'none'}
+function setA(){if(!S)return;S.a=Math.round(now()*100)/100;if(S.b!=null&&S.b<=S.a)S.b=null;touch();buildLane();updLoopUI()}
+function setB(){if(!S)return;const t=Math.round(now()*100)/100;if(S.a==null||t<=S.a){toast('Marca primero el punto A');return}S.b=t;loopOn=true;loops=0;touch();buildLane();updLoopUI();seek(S.a-(+prefs.pre))}
+function togLoop(){if(!S||S.a==null||S.b==null){toast('Marca los puntos A y B');return}loopOn=!loopOn;loops=0;updLoopUI();if(loopOn)$('lc').textContent='Vuelta 1'}
+function loopChord(){if(!S)return;const i=idxAt(now());if(i<0){toast('No hay acorde aquí');return}setLoop(S.chords[i].t,endOf(i))}
+
+// Paleta
+function renderPal(){const p=(S&&S.palette||'').split(/[\s,]+/).filter(Boolean).slice(0,9);
+  $('pal').innerHTML=p.map((c,i)=>`<button data-c="${esc(c)}">${esc(trC(c))}<small>tecla ${i+1}</small></button>`).join('')||'<span class="hint" style="margin:0">Escribe los acordes del tema arriba (separados por espacio) para tener botones rápidos.</span>'}
+$('pal').addEventListener('click',e=>{const b=e.target.closest('button');if(b){if(!recOn)toast('Activa Grabar para marcar');else mark(b.dataset.c)}});
+$('palIn').addEventListener('input',()=>{if(!S)return;S.palette=$('palIn').value;touch();renderPal()});
+$('chord').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();if(!S)return;mark($('chord').value);$('chord').select()}if(e.key==='Escape')$('chord').blur()});
+
+// Panel lateral
+function renderSide(){
+  $('tabM').classList.toggle('on',view==='M');$('tabL').classList.toggle('on',view==='L');$('footM').hidden=view!=='M';$('footL').hidden=view!=='L';
+  if(view==='M'){
+    if(!S||!S.chords.length){$('list').innerHTML='<p class="hint" style="padding:14px">Aún no hay marcas en este tema.</p>';return}
+    $('list').innerHTML=S.chords.map((m,i)=>`<div class="row" data-i="${i}"><span class="n">${i+1}</span><input class="tt" value="${fmt(m.t,2)}" aria-label="Tiempo"><input class="c" value="${esc(m.c)}" aria-label="Acorde"><span class="acts"><button data-a="go" title="Ir aquí">▶</button><button data-a="m" title="−0,05 s">−</button><button data-a="p" title="+0,05 s">+</button><button data-a="x" title="Borrar">✕</button></span></div>`).join('');
+    curI=-2;
+  }else{
+    $('list').innerHTML=lib.order.length?lib.order.map((id,i)=>{const s=lib.songs[id];return`<div class="song ${S&&S.id===id?'cur':''}" data-id="${id}"><div><b>${esc(s.title||id)}</b><small>${s.chords.length} acordes marcados</small></div><span class="acts"><button data-a="up" title="Subir">↑</button><button data-a="dn" title="Bajar">↓</button><button data-a="del" title="Quitar de la lista">✕</button></span></div>`}).join(''):'<p class="hint" style="padding:14px">La lista está vacía. Cada video que cargues queda guardado aquí con sus acordes.</p>';
+  }
+}
+$('tabM').onclick=()=>{view='M';renderSide()};$('tabL').onclick=()=>{view='L';renderSide()};
+$('list').addEventListener('click',e=>{
+  const b=e.target.closest('button');
+  if(view==='M'){if(!b)return;const i=+b.closest('.row').dataset.i,m=S.chords[i];
+    if(b.dataset.a==='go'){seek(m.t);return}
+    snap();if(b.dataset.a==='x')S.chords.splice(i,1);else m.t=Math.max(0,Math.round((m.t+(b.dataset.a==='p'?0.05:-0.05))*100)/100);changed();return}
+  const row=e.target.closest('.song');if(!row)return;const id=row.dataset.id,k=lib.order.indexOf(id);
+  if(!b){openSong(id,true);return}
+  if(b.dataset.a==='up'&&k>0){lib.order.splice(k,1);lib.order.splice(k-1,0,id)}
+  else if(b.dataset.a==='dn'&&k<lib.order.length-1){lib.order.splice(k,1);lib.order.splice(k+1,0,id)}
+  else if(b.dataset.a==='del'){if(b.dataset.sure){lib.order.splice(k,1);delete lib.songs[id]}else{b.dataset.sure=1;b.textContent='¿Seguro?';return}}
+  saveLib();renderSide();
+});
+$('list').addEventListener('change',e=>{if(view!=='M')return;const r=e.target.closest('.row');if(!r)return;const m=S.chords[+r.dataset.i];snap();
+  if(e.target.classList.contains('tt')){const t=parseT(e.target.value);if(isFinite(t)&&t>=0)m.t=Math.round(t*100)/100}else{const c=e.target.value.trim();if(c)m.c=c;else S.chords.splice(+r.dataset.i,1)}changed()});
+$('sm').onclick=()=>shiftAll(-0.1);$('sp').onclick=()=>shiftAll(0.1);
+function shiftAll(d){if(!S||!S.chords.length)return;snap();S.chords.forEach(m=>m.t=Math.max(0,Math.round((m.t+d)*100)/100));changed()}
+$('clr').onclick=()=>{if(!S||!S.chords.length)return;const b=$('clr');if(!b.dataset.sure){b.dataset.sure=1;b.textContent='¿Seguro? Clic otra vez';setTimeout(()=>{delete b.dataset.sure;b.textContent='Borrar todas'},3000);return}snap();S.chords=[];changed();toast('Marcas borradas (Ctrl+Z deshace)')};
+
+// Exportar / importar
+function dl(name,obj){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(obj,null,1)],{type:'application/json'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
+const slug=s=>(s||'tema').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^\w]+/g,'-').slice(0,50);
+$('exS').onclick=()=>{if(S)dl('acordes-'+slug(S.title)+'.json',{tipo:'tema',tema:S})};
+$('exA').onclick=()=>dl('acordes-biblioteca.json',{tipo:'biblioteca',biblioteca:lib});
+$('imp').onclick=()=>$('file').click();
+$('file').onchange=async()=>{const f=$('file').files[0];if(!f)return;$('file').value='';
+  try{const j=JSON.parse(await f.text());const add=s=>{if(!s||!vidId(s.id||'')||!Array.isArray(s.chords))return 0;
+      s.chords=s.chords.filter(m=>isFinite(m.t)&&m.c).map(m=>({t:+m.t,c:String(m.c)}));if(!lib.songs[s.id])lib.order.push(s.id);lib.songs[s.id]=Object.assign({title:'',palette:'',a:null,b:null},s);return 1};
+    let n=0;if(j.tipo==='biblioteca'&&j.biblioteca)for(const id of j.biblioteca.order||Object.keys(j.biblioteca.songs))n+=add(j.biblioteca.songs[id]);else n+=add(j.tema||j);
+    saveLib();if(S&&lib.songs[S.id]){S=lib.songs[S.id];buildLane();renderPal()}view='L';renderSide();toast(n?n+' tema(s) importado(s)':'El archivo no tiene temas válidos')}
+  catch(e){toast('No se pudo leer el archivo')}};
+
+// Controles
+$('f').onsubmit=e=>{e.preventDefault();const id=vidId($('url').value);if(!id){toast('No reconozco ese link de YouTube');return}$('url').value='';$('url').blur();openSong(id,true)};
+$('play').onclick=toggle;$('shield').onclick=toggle;
+$('seek').oninput=()=>seek(+$('seek').value);
+$('rate').onchange=()=>{rate=+$('rate').value;if(player&&ready)player.setPlaybackRate(rate)};
+$('ba').onclick=setA;$('bb').onclick=setB;$('bl').onclick=togLoop;$('bc').onclick=loopChord;
+$('pre').value=prefs.pre;$('pre').onchange=()=>{prefs.pre=$('pre').value;savePrefs()};
+$('mode').value=prefs.mode;$('mode').onchange=()=>{prefs.mode=$('mode').value;savePrefs()};
+$('lat').value=prefs.lat;$('lat').onchange=()=>{prefs.lat=$('lat').value;savePrefs()};
+$('zoom').value=pps;$('zoom').oninput=()=>{pps=+$('zoom').value;prefs.zoom=pps;savePrefs();buildLane()};
+$('vol').value=prefs.vol;$('vol').oninput=()=>{prefs.vol=+$('vol').value;savePrefs();if(player&&ready)player.setVolume(prefs.vol)};
+$('tm').onclick=()=>setTr(tr-1);$('tp').onclick=()=>setTr(tr+1);
+function setTr(k){tr=((k+17)%12+12)%12-5;$('tv').textContent=(tr>0?'+':'')+tr;buildLane();renderPal();curI=-2}
+function setRec(v){recOn=v;$('rec').classList.toggle('on',v);$('rec').textContent=v?'● Grabando':'● Grabar'}
+$('rec').onclick=()=>setRec(!recOn);
+
+document.addEventListener('keydown',e=>{
+  const tag=document.activeElement&&document.activeElement.tagName;
+  if((tag==='INPUT'&&document.activeElement.type!=='range')||tag==='SELECT'||tag==='TEXTAREA')return;
+  if(e.ctrlKey||e.metaKey){if(e.key.toLowerCase()==='z'&&S&&undo.length){e.preventDefault();S.chords=JSON.parse(undo.pop());changed();toast('Deshecho')}return}
+  const k=e.key;
+  if(k===' '){e.preventDefault();toggle()}
+  else if(k==='ArrowLeft'||k==='ArrowRight'){e.preventDefault();seek(now()+(k==='ArrowLeft'?-1:1)*(e.shiftKey?0.1:2))}
+  else if(/^[1-9]$/.test(k)){if(!recOn){toast('Activa Grabar (R) para marcar');return}const b=$('pal').querySelectorAll('button')[+k-1];if(b)mark(b.dataset.c)}
+  else if(k==='Enter'&&recOn){$('chord').focus();$('chord').select()}
+  else if(k==='r'||k==='R')setRec(!recOn);
+  else if(k==='[')setA();else if(k===']')setB();
+  else if(k==='l'||k==='L')togLoop();else if(k==='k'||k==='K')loopChord();
+  else if((k==='Delete'||k==='Backspace')&&S){const i=idxAt(now());if(i>=0){snap();const c=S.chords.splice(i,1)[0];changed();toast('Borrado '+c.c)}}
+});
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(b&&e.detail>0)b.blur()});
+renderSide();renderPal();
+if(location.protocol==='file:'){$('msg').innerHTML='YouTube no reproduce videos en un archivo abierto con doble clic.<br>Abre la app con <b>&nbsp;Abrir reproductor.bat&nbsp;</b>.'}
+const s=document.createElement('script');s.src='https://www.youtube.com/iframe_api';document.head.appendChild(s);
+}
+</script>
+</body>
+</html>
